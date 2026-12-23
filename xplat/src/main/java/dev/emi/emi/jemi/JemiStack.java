@@ -8,11 +8,13 @@ import dev.emi.emi.EmiPort;
 import dev.emi.emi.EmiUtil;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.config.EmiConfig;
+import dev.emi.emi.jemi.impl.JemiTooltipBuilder;
 import dev.emi.emi.runtime.EmiDrawContext;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
@@ -53,7 +55,7 @@ public class JemiStack<T> extends EmiStack {
 		int yOff = (16 - renderer.getHeight()) / 2;
 		context.push();
 		context.translate(x + xOff, y + yOff);
-		renderer.render(context.raw(), ingredient);
+		renderer.render(context.raw(), ingredient, 0, 0, IIngredientRenderContext.INGREDIENT);
 		context.pop();
 	}
 
@@ -82,17 +84,22 @@ public class JemiStack<T> extends EmiStack {
 		return helper.getResourceLocation(ingredient);
 	}
 
+	private JemiTooltipBuilder buildTooltip(TooltipContext context) {
+		JemiTooltipBuilder builder = new JemiTooltipBuilder();
+		renderer.getTooltip(builder, ingredient, MinecraftClient.getInstance().player, context);
+		return builder;
+	}
+
 	@Override
 	public List<Text> getTooltipText() {
-		return renderer.getTooltip(ingredient, TooltipContext.Default.NORMAL);
+		return buildTooltip(TooltipContext.Default.NORMAL).getLegacyComponents();
 	}
 
 	@Override
 	public List<TooltipComponent> getTooltip() {
 		List<TooltipComponent> list = Lists.newArrayList();
 		MinecraftClient client = MinecraftClient.getInstance();
-		list.addAll(renderer.getTooltip(ingredient, client.options.advancedItemTooltips ? TooltipContext.Default.ADVANCED : TooltipContext.Default.NORMAL)
-			.stream().map(EmiPort::ordered).map(TooltipComponent::of).toList());
+		list.addAll(buildTooltip(client.options.advancedItemTooltips ? TooltipContext.Default.ADVANCED : TooltipContext.Default.NORMAL).build());
 
 		Identifier id = getId();
 		if (EmiConfig.appendModId && id != null) {

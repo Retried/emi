@@ -67,8 +67,11 @@ public class JemiRecipesGui implements IRecipesGui {
 		return Optional.empty();
 	}
 
-	//@Override
+	@Override
 	public Optional<Screen> getParentScreen() {
+		if (MinecraftClient.getInstance().currentScreen instanceof RecipeScreen screen) {
+			return Optional.ofNullable(screen.old);
+		}
 		return Optional.empty();
 	}
 }

@@ -16,10 +16,13 @@ import dev.emi.emi.jemi.JemiStack;
 import dev.emi.emi.jemi.JemiUtil;
 import dev.emi.emi.jemi.impl.JemiIngredientAcceptor;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot;
+import dev.emi.emi.jemi.impl.JemiTooltipBuilder;
 import dev.emi.emi.runtime.EmiDrawContext;
 import dev.emi.emi.runtime.EmiLog;
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
 import net.minecraft.client.util.math.MatrixStack;
@@ -83,7 +86,7 @@ public class JemiSlotWidget extends SlotWidget {
 			context.enableBlend();
 			context.push();
 			context.translate(xOff, yOff);
-			renderer.render(context.raw(), typed.getIngredient());
+			renderer.render(context.raw(), typed.getIngredient(), 0, 0, IIngredientRenderContext.INGREDIENT);
 			context.pop();
 			return;
 		}
@@ -113,17 +116,18 @@ public class JemiSlotWidget extends SlotWidget {
 			}
 		}
 		list.addAll(stack.getTooltip());
-		if (slot.tooltipCallback != null) {
+		if (!slot.tooltipCallbacks.isEmpty()) {
 			try {
-				List<Text> event = Lists.newArrayList();
+				JemiTooltipBuilder event = new JemiTooltipBuilder();
 				List<Text> original = stack.getEmiStacks().get(0).getTooltipText();
 				Set<Text> toRemove = original.stream().collect(Collectors.toSet());
-				event.addAll(stack.getEmiStacks().get(0).getTooltipText());
-				slot.tooltipCallback.onTooltip(slot, event);
-				int index = Math.min(list.size(), 1);
-				if (!event.isEmpty()) {
-					list.addAll(index, event.stream().filter(t -> !toRemove.contains(t) && !JemiIngredientAcceptor.FLUID_END.matcher(t.getString()).find()).map(t -> TooltipComponent.of(t.asOrderedText())).toList());
+				event.addAll(original);
+				for (IRecipeSlotRichTooltipCallback callback : slot.tooltipCallbacks) {
+					callback.onRichTooltip(slot, event);
 				}
+				event.getLines().removeIf(line -> line.left()
+					.filter(t -> toRemove.contains(t) || JemiIngredientAcceptor.FLUID_END.matcher(t.getString()).find()).isPresent());
+				list.addAll(Math.min(list.size(), 1), event.build());
 			} catch (Exception e) {
 				EmiLog.error("Error initializing JEI tooltip", e);
 			}

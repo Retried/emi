@@ -32,6 +32,7 @@ import dev.emi.emi.runtime.EmiHistory;
 import dev.emi.emi.runtime.EmiLog;
 import dev.emi.emi.screen.widget.ResolutionButtonWidget;
 import dev.emi.emi.screen.widget.SizedButtonWidget;
+import dev.emi.emi.widget.ScrollableWidget;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -509,7 +510,22 @@ public class RecipeScreen extends Screen {
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
 		if (EmiScreenManager.mouseScrolled(mouseX, mouseY, amount)) {
 			return true;
-		} else if (mouseX > x && mouseX < x + backgroundWidth && mouseY < x + backgroundHeight) {
+		}
+		for (WidgetGroup group : currentPage) {
+			try {
+				int mx = (int) mouseX - group.x();
+				int my = (int) mouseY - group.y();
+				for (Widget widget : group.widgets) {
+					if (widget instanceof ScrollableWidget scrollable && widget.getBounds().contains(mx, my) && scrollable.mouseScrolled(mx, my, amount)) {
+						return true;
+					}
+				}
+			} catch (Throwable e) {
+				EmiLog.error("Error handling widget input", e);
+				group.error(e);
+			}
+		}
+		if (mouseX > x && mouseX < x + backgroundWidth && mouseY < x + backgroundHeight) {
 			scrollAcc += amount;
 			int sa = (int) scrollAcc;
 			scrollAcc %= 1;

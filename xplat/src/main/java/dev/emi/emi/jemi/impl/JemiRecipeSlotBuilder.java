@@ -6,14 +6,20 @@ import java.util.Optional;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 
+import dev.emi.emi.jemi.JemiPlugin;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot.IngredientRenderer;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot.OffsetDrawable;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot.TankInfo;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.drawable.TilingDirection;
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
 import mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback;
+import mezz.jei.api.gui.placement.HorizontalAlignment;
+import mezz.jei.api.gui.placement.VerticalAlignment;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
@@ -26,7 +32,7 @@ public class JemiRecipeSlotBuilder implements IRecipeSlotBuilder {
 	public boolean large = false;
 	public int x, y;
 	public Optional<String> name = Optional.empty();
-	public IRecipeSlotTooltipCallback tooltipCallback;
+	public final List<IRecipeSlotRichTooltipCallback> tooltipCallbacks = Lists.newArrayList();
 	public OffsetDrawable background, overlay;
 	public Map<IIngredientType<?>, IngredientRenderer<?>> renderers; 
 	public TankInfo tankInfo;
@@ -56,6 +62,12 @@ public class JemiRecipeSlotBuilder implements IRecipeSlotBuilder {
 	}
 
 	@Override
+	public IRecipeSlotBuilder addFluidStack(Fluid fluid) {
+		acceptor.addFluidStack(fluid);
+		return this;
+	}
+
+	@Override
 	public IRecipeSlotBuilder addFluidStack(Fluid fluid, long amount) {
 		acceptor.addFluidStack(fluid, amount);
 		return this;
@@ -68,14 +80,75 @@ public class JemiRecipeSlotBuilder implements IRecipeSlotBuilder {
 	}
 
 	@Override
+	@SuppressWarnings("removal")
 	public IRecipeSlotBuilder addTooltipCallback(IRecipeSlotTooltipCallback tooltipCallback) {
-		this.tooltipCallback = tooltipCallback;
+		tooltipCallbacks.add(tooltipCallback::onRichTooltip);
+		return this;
+	}
+
+	@Override
+	public IRecipeSlotBuilder addRichTooltipCallback(IRecipeSlotRichTooltipCallback tooltipCallback) {
+		tooltipCallbacks.add(tooltipCallback);
 		return this;
 	}
 
 	@Override
 	public IRecipeSlotBuilder setSlotName(String slotName) {
 		name = Optional.ofNullable(slotName);
+		return this;
+	}
+
+	@Override
+	public IRecipeSlotBuilder setPosition(int xPos, int yPos) {
+		this.x = xPos;
+		this.y = yPos;
+		return this;
+	}
+
+	@Override
+	public IRecipeSlotBuilder setPosition(int areaX, int areaY, int areaWidth, int areaHeight,
+			HorizontalAlignment horizontalAlignment, VerticalAlignment verticalAlignment) {
+		return setPosition(
+			areaX + horizontalAlignment.getXPos(areaWidth, getWidth()),
+			areaY + verticalAlignment.getYPos(areaHeight, getHeight())
+		);
+	}
+
+	@Override
+	public int getWidth() {
+		int width = tankInfo == null ? 0 : tankInfo.width();
+		if (renderers != null) {
+			for (IngredientRenderer<?> renderer : renderers.values()) {
+				width = Math.max(width, renderer.renderer().getWidth());
+			}
+		}
+		return width == 0 ? 16 : width;
+	}
+
+	@Override
+	public int getHeight() {
+		int height = tankInfo == null ? 0 : tankInfo.height();
+		if (renderers != null) {
+			for (IngredientRenderer<?> renderer : renderers.values()) {
+				height = Math.max(height, renderer.renderer().getHeight());
+			}
+		}
+		return height == 0 ? 16 : height;
+	}
+
+	@Override
+	public IRecipeSlotBuilder setStandardSlotBackground() {
+		return setBackground(JemiPlugin.runtime.getJeiHelpers().getGuiHelper().getSlotDrawable(), -1, -1);
+	}
+
+	@Override
+	public IRecipeSlotBuilder setOutputSlotBackground() {
+		return setBackground(JemiPlugin.runtime.getJeiHelpers().getGuiHelper().getOutputSlot(), -5, -5);
+	}
+
+	@Override
+	public IRecipeSlotBuilder setHoverPadding(int paddingTop, int paddingBottom, int paddingLeft, int paddingRight) {
+		// EMI's slots always include a pixel of padding
 		return this;
 	}
 
@@ -95,6 +168,11 @@ public class JemiRecipeSlotBuilder implements IRecipeSlotBuilder {
 	public IRecipeSlotBuilder setFluidRenderer(long capacity, boolean showCapacity, int width, int height) {
 		this.tankInfo = new TankInfo(width, height, capacity, showCapacity);
 		return this;
+	}
+
+	@Override
+	public IRecipeSlotBuilder setFluidRenderer(long capacity, boolean showCapacity, int width, int height, TilingDirection tilingDirection) {
+		return setFluidRenderer(capacity, showCapacity, width, height);
 	}
 
 	@Override
