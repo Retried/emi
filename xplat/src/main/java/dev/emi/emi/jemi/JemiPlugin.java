@@ -50,6 +50,7 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
@@ -59,14 +60,17 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.vanilla.IJeiIngredientInfoRecipe;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRuntimeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiRuntime;
+import mezz.jei.library.render.ItemStackDecorator;
 import net.minecraft.client.util.math.Rect2i;
 import net.minecraft.fluid.Fluid;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Item;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.SpecialCraftingRecipe;
@@ -100,6 +104,13 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 	@Override
 	public void registerIngredients(IModIngredientRegistration registration) {
 		subtypeManager = registration.getSubtypeManager();
+	}
+
+	@Override
+	public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+		// JEI's vanilla plugin isn't called here, but its decorator is what draws the counts of items
+		IIngredientRenderer<ItemStack> renderer = registration.getJeiHelpers().getIngredientManager().getIngredientRenderer(VanillaTypes.ITEM_STACK);
+		registration.addIngredientDecorator(VanillaTypes.ITEM_STACK, new ItemStackDecorator(renderer));
 	}
 
 	@Override

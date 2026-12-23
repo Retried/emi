@@ -26,6 +26,7 @@ import dev.emi.emi.jemi.impl.JemiIngredientAcceptor;
 import dev.emi.emi.jemi.impl.JemiRecipeLayoutBuilder;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot;
 import dev.emi.emi.jemi.impl.JemiRecipeSlotBuilder;
+import dev.emi.emi.jemi.impl.JemiRecipeSlotsView;
 import dev.emi.emi.jemi.impl.JemiTooltipBuilder;
 import dev.emi.emi.jemi.impl.JemiUserInput;
 import dev.emi.emi.jemi.widget.JemiSlotWidget;
@@ -41,6 +42,7 @@ import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.inputs.IJeiInputHandler;
 import mezz.jei.api.gui.inputs.RecipeSlotUnderMouse;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
@@ -151,16 +153,17 @@ public class JemiRecipe<T> implements EmiRecipe {
 		for (JemiRecipeSlotBuilder jrsb : builder.slots) {
 			jrsb.acceptor.coerceStacks(jrsb.tooltipCallbacks, jrsb.renderers);
 		}
-		if (opt.isPresent()) {
-			List<JemiRecipeSlotBuilder> slots = takeSlots(opt.get(), extras, builder.slots);
-			widgets.add(new JemiWidget(0, 0, getDisplayWidth(), getDisplayHeight(), opt.get(), extras.widgets));
-			for (JemiRecipeSlotBuilder sb : slots) {
-				JemiRecipeSlot slot = new JemiRecipeSlot(sb);
-				if (slot.tankInfo != null && !slot.getIngredients(JemiUtil.getFluidType()).toList().isEmpty()) {
-					widgets.add(new JemiTankWidget(slot, this));
-				} else {
-					widgets.add(new JemiSlotWidget(slot, this));
-				}
+		// Categories depending on JEI's internals can fail to create a layout, their slots can still be displayed
+		IRecipeLayoutDrawable<T> layout = opt.orElse(null);
+		List<JemiRecipeSlot> slots = (layout == null ? builder.slots : takeSlots(layout, extras, builder.slots))
+			.stream().map(JemiRecipeSlot::new).toList();
+		IRecipeSlotsView slotsView = layout == null ? new JemiRecipeSlotsView(slots) : layout.getRecipeSlotsView();
+		widgets.add(new JemiWidget(0, 0, getDisplayWidth(), getDisplayHeight(), layout, slotsView, extras.widgets));
+		for (JemiRecipeSlot slot : slots) {
+			if (slot.tankInfo != null && !slot.getIngredients(JemiUtil.getFluidType()).toList().isEmpty()) {
+				widgets.add(new JemiTankWidget(slot, this));
+			} else {
+				widgets.add(new JemiSlotWidget(slot, this));
 			}
 		}
 	}
@@ -218,14 +221,17 @@ public class JemiRecipe<T> implements EmiRecipe {
 		private static final long TICK_MILLIS = 50;
 		private static final int MAX_TICKS = 20;
 
-		private final IRecipeLayoutDrawable<T> recipeLayoutDrawable;
+		private final @Nullable IRecipeLayoutDrawable<T> recipeLayoutDrawable;
+		private final IRecipeSlotsView slotsView;
 		private final List<IRecipeWidget> jeiWidgets;
 		private final Bounds bounds;
 		private final int x, y;
 		private long lastTick = Util.getMeasuringTimeMs();
 
-		public JemiWidget(int x, int y, int w, int h, IRecipeLayoutDrawable<T> recipeLayoutDrawable, List<IRecipeWidget> jeiWidgets) {
+		public JemiWidget(int x, int y, int w, int h, @Nullable IRecipeLayoutDrawable<T> recipeLayoutDrawable,
+				IRecipeSlotsView slotsView, List<IRecipeWidget> jeiWidgets) {
 			this.recipeLayoutDrawable = recipeLayoutDrawable;
+			this.slotsView = slotsView;
 			this.jeiWidgets = jeiWidgets;
 			this.bounds = new Bounds(x, y, w, h);
 			this.x = x;
@@ -248,7 +254,9 @@ public class JemiRecipe<T> implements EmiRecipe {
 		@Override
 		@SuppressWarnings("removal")
 		public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-			tick();
+			if (recipeLayoutDrawable != null) {
+				tick();
+			}
 			EmiDrawContext context = EmiDrawContext.wrap(matrices);
 			context.push();
 			context.translate(x, y);
@@ -256,10 +264,12 @@ public class JemiRecipe<T> implements EmiRecipe {
 			if (background != null) {
 				background.draw(context.raw());
 			}
-			category.draw(recipe, recipeLayoutDrawable.getRecipeSlotsView(), context.raw(), mouseX, mouseY);
+			category.draw(recipe, slotsView, context.raw(), mouseX, mouseY);
 			context.resetColor();
-			recipeLayoutDrawable.drawRecipe(context.raw(), mouseX, mouseY);
-			context.resetColor();
+			if (recipeLayoutDrawable != null) {
+				recipeLayoutDrawable.drawRecipe(context.raw(), mouseX, mouseY);
+				context.resetColor();
+			}
 			context.pop();
 		}
 
@@ -267,6 +277,9 @@ public class JemiRecipe<T> implements EmiRecipe {
 		 * @return The stack hovered in one of JEI's widgets. Regular slots have their own EMI widgets.
 		 */
 		private EmiStack getHoveredStack(int mouseX, int mouseY) {
+			if (recipeLayoutDrawable == null) {
+				return EmiStack.EMPTY;
+			}
 			return recipeLayoutDrawable.getSlotUnderMouse(mouseX, mouseY)
 				.flatMap(s -> s.slot().getDisplayedIngredient())
 				.map(JemiUtil::getStack)
@@ -280,7 +293,7 @@ public class JemiRecipe<T> implements EmiRecipe {
 				return stack.getTooltip();
 			}
 			JemiTooltipBuilder builder = new JemiTooltipBuilder();
-			category.getTooltip(builder, recipe, recipeLayoutDrawable.getRecipeSlotsView(), mouseX, mouseY);
+			category.getTooltip(builder, recipe, slotsView, mouseX, mouseY);
 			for (IRecipeWidget widget : jeiWidgets) {
 				Rect2i area = widget.getArea();
 				if (area.contains(mouseX, mouseY)) {
@@ -299,6 +312,9 @@ public class JemiRecipe<T> implements EmiRecipe {
 			int modifiers = (EmiInput.isShiftDown() ? GLFW.GLFW_MOD_SHIFT : 0)
 				| (EmiInput.isControlDown() ? GLFW.GLFW_MOD_CONTROL : 0)
 				| (EmiInput.isAltDown() ? GLFW.GLFW_MOD_ALT : 0);
+			if (recipeLayoutDrawable == null) {
+				return category.handleInput(recipe, mouseX, mouseY, key);
+			}
 			// JEI simulates input when the mouse is pressed, and executes it once it's released
 			IJeiInputHandler handler = recipeLayoutDrawable.getInputHandler();
 			handler.handleInput(mouseX, mouseY, new JemiUserInput(key, modifiers, true));
@@ -307,7 +323,7 @@ public class JemiRecipe<T> implements EmiRecipe {
 
 		@Override
 		public boolean mouseScrolled(int mouseX, int mouseY, double amount) {
-			return recipeLayoutDrawable.getInputHandler().handleMouseScrolled(mouseX, mouseY, amount);
+			return recipeLayoutDrawable != null && recipeLayoutDrawable.getInputHandler().handleMouseScrolled(mouseX, mouseY, amount);
 		}
 
 		@Override
@@ -323,8 +339,11 @@ public class JemiRecipe<T> implements EmiRecipe {
 			if (EmiScreenManager.stackInteraction(new EmiStackInteraction(getHoveredStack(mouseX, mouseY), null, true), bind -> bind.matchesKey(keyCode, scanCode))) {
 				return true;
 			}
-			return recipeLayoutDrawable.getInputHandler().handleInput(mouseX, mouseY,
-				new JemiUserInput(InputUtil.fromKeyCode(keyCode, scanCode), modifiers, false));
+			InputUtil.Key key = InputUtil.fromKeyCode(keyCode, scanCode);
+			if (recipeLayoutDrawable == null) {
+				return category.handleInput(recipe, mouseX, mouseY, key);
+			}
+			return recipeLayoutDrawable.getInputHandler().handleInput(mouseX, mouseY, new JemiUserInput(key, modifiers, false));
 		}
 	}
 }

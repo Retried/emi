@@ -24,6 +24,7 @@ import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.common.ingredients.DecoratingIngredientRenderer;
 import net.minecraft.fluid.Fluid;
 import net.minecraft.nbt.NbtCompound;
 
@@ -181,7 +182,7 @@ public class JemiRecipeSlotBuilder implements IRecipeSlotBuilder {
 		if (renderers == null) {
 			renderers = Maps.newHashMap();
 		}
-		renderers.put(ingredientType, new IngredientRenderer<T>(ingredientType, ingredientRenderer));
+		renderers.put(ingredientType, new IngredientRenderer<T>(ingredientType, DecoratingIngredientRenderer.create(ingredientType, ingredientRenderer)));
 		return this;
 	}
 
