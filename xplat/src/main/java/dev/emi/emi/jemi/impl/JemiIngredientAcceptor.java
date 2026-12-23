@@ -13,15 +13,17 @@ import com.google.common.collect.Lists;
 import dev.emi.emi.EmiPort;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.config.FluidUnit;
 import dev.emi.emi.jemi.JemiStack;
 import dev.emi.emi.jemi.JemiUtil;
 import dev.emi.emi.jemi.impl.JemiRecipeSlot.IngredientRenderer;
 import dev.emi.emi.runtime.EmiLog;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
-import mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback;
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.fluid.Fluid;
 import net.minecraft.nbt.NbtCompound;
@@ -37,28 +39,30 @@ public class JemiIngredientAcceptor implements IIngredientAcceptor<JemiIngredien
 	}
 
 	@SuppressWarnings({"rawtypes", "unchecked"})
-	public void coerceStacks(IRecipeSlotTooltipCallback tooltipCallback, Map<IIngredientType<?>, IngredientRenderer<?>> renderers) {
-		if (tooltipCallback == null && renderers == null) {
+	public void coerceStacks(List<IRecipeSlotRichTooltipCallback> tooltipCallbacks, Map<IIngredientType<?>, IngredientRenderer<?>> renderers) {
+		if (tooltipCallbacks.isEmpty() && renderers == null) {
 			return;
 		}
 		for (EmiStack stack : stacks) {
 			ITypedIngredient typed = JemiUtil.getTyped(stack).orElse(null);
 			if (typed != null && (stack instanceof JemiStack || stack.getKey() instanceof Fluid)) {
-				List<Text> base = Lists.newArrayList();
+				JemiTooltipBuilder builder = new JemiTooltipBuilder();
 				if (renderers != null && renderers.containsKey(typed.getType())) {
-					base.addAll(((IngredientRenderer) renderers.get(typed.getType())).renderer().getTooltip(typed.getIngredient(), TooltipContext.Default.NORMAL));
+					((IngredientRenderer) renderers.get(typed.getType())).renderer()
+						.getTooltip(builder, typed.getIngredient(), MinecraftClient.getInstance().player, TooltipContext.Default.NORMAL);
 				}
-				if (base == null || base.isEmpty()) {
-					if (tooltipCallback == null) {
+				if (builder.getLegacyComponents().isEmpty()) {
+					if (tooltipCallbacks.isEmpty()) {
 						continue;
 					}
-					base.add(stack.getName());
-					base.add(EmiPort.literal(""));
+					builder.add(stack.getName());
+					builder.add(EmiPort.literal(""));
 				}
-				if (tooltipCallback != null) {
-					JemiRecipeSlot jsr = new JemiRecipeSlot(role, stack);
-					tooltipCallback.onTooltip(jsr, base);
+				JemiRecipeSlot jsr = new JemiRecipeSlot(role, stack);
+				for (IRecipeSlotRichTooltipCallback callback : tooltipCallbacks) {
+					callback.onRichTooltip(jsr, builder);
 				}
+				List<Text> base = builder.getLegacyComponents();
 				for (int i = 0; i < 2 && i < base.size(); i++) {
 					Text t = base.get(i);
 					if (t != null) {
@@ -105,6 +109,11 @@ public class JemiIngredientAcceptor implements IIngredientAcceptor<JemiIngredien
 			addStack(JemiUtil.getStack(o));
 		}
 		return this;
+	}
+
+	@Override
+	public JemiIngredientAcceptor addFluidStack(Fluid fluid) {
+		return addFluidStack(fluid, FluidUnit.BUCKET);
 	}
 
 	@Override

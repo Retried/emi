@@ -1,5 +1,6 @@
 package dev.emi.emi.jemi.impl;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.google.common.collect.Lists;
@@ -7,12 +8,18 @@ import com.google.common.collect.Lists;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
+import mezz.jei.api.gui.widgets.ISlottedWidgetFactory;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 
 public class JemiRecipeLayoutBuilder implements IRecipeLayoutBuilder {
 	public final List<JemiIngredientAcceptor> ingredients = Lists.newArrayList();
 	public final List<JemiRecipeSlotBuilder> slots = Lists.newArrayList();
 	public boolean shapeless = false;
+
+	@Override
+	public IRecipeSlotBuilder addSlot(RecipeIngredientRole recipeIngredientRole) {
+		return addSlot(recipeIngredientRole, 0, 0);
+	}
 
 	@Override
 	public IRecipeSlotBuilder addSlot(RecipeIngredientRole recipeIngredientRole, int x, int y) {
@@ -45,5 +52,16 @@ public class JemiRecipeLayoutBuilder implements IRecipeLayoutBuilder {
 
 	@Override
 	public void createFocusLink(IIngredientAcceptor<?>... slots) {
+	}
+
+	@Override
+	public void createFocusLink(Collection<? extends IIngredientAcceptor<?>> slots) {
+	}
+
+	@Override
+	@SuppressWarnings("removal")
+	public IRecipeSlotBuilder addSlotToWidget(RecipeIngredientRole role, ISlottedWidgetFactory<?> widgetFactory) {
+		// JEI's layout decides which slots are drawn by widgets
+		return addSlot(role);
 	}
 }

@@ -12,3 +12,10 @@ description = '''
 A featureful and accessible item and recipe viewer
 '''
 logoFile = "icon.png"
+
+[[dependencies.emi]]
+modId = "jei"
+mandatory = false
+versionRange = "[11.81.0,)"
+ordering = "NONE"
+side = "CLIENT"

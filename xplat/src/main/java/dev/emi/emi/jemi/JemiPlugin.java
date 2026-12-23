@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -21,6 +22,7 @@ import dev.emi.emi.api.recipe.EmiPatternCraftingRecipe;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.recipe.VanillaEmiRecipeCategories;
+import dev.emi.emi.api.recipe.handler.EmiCraftContext;
 import dev.emi.emi.api.recipe.handler.EmiRecipeHandler;
 import dev.emi.emi.api.stack.Comparison;
 import dev.emi.emi.api.stack.EmiIngredient;
@@ -31,6 +33,7 @@ import dev.emi.emi.api.widget.GeneratedSlotWidget;
 import dev.emi.emi.api.widget.SlotWidget;
 import dev.emi.emi.jemi.impl.JemiIngredientAcceptor;
 import dev.emi.emi.jemi.impl.JemiRecipeLayoutBuilder;
+import dev.emi.emi.jemi.runtime.JemiBookmarkManager;
 import dev.emi.emi.jemi.runtime.JemiBookmarkOverlay;
 import dev.emi.emi.jemi.runtime.JemiDragDropHandler;
 import dev.emi.emi.jemi.runtime.JemiIngredientFilter;
@@ -47,6 +50,7 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
@@ -56,16 +60,17 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.vanilla.IJeiIngredientInfoRecipe;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRuntimeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiRuntime;
-import mezz.jei.library.ingredients.subtypes.SubtypeInterpreters;
-import mezz.jei.library.load.registration.SubtypeRegistration;
+import mezz.jei.library.render.ItemStackDecorator;
 import net.minecraft.client.util.math.Rect2i;
 import net.minecraft.fluid.Fluid;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Item;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.SpecialCraftingRecipe;
@@ -89,19 +94,6 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 	}
 
 	public void registerItemSubtypes(ISubtypeRegistration registration) {
-		try {
-			if (((SubtypeRegistration) registration).getInterpreters() != null) {
-				hasSubtype = (type, ingredient) -> {
-					@SuppressWarnings("unchecked")
-					IIngredientTypeWithSubtypes<Object, Object> castedType = (IIngredientTypeWithSubtypes<Object, Object>) type;
-					SubtypeInterpreters interpreters = ((SubtypeRegistration) registration).getInterpreters();
-					return interpreters.contains(castedType, ingredient);
-				};
-			}
-			return;
-		} catch (Throwable t) {
-			t.printStackTrace();
-		}
 		hasSubtype = (type, ingredient) -> {
 			@SuppressWarnings("unchecked")
 			IIngredientTypeWithSubtypes<Object, Object> castedType = (IIngredientTypeWithSubtypes<Object, Object>) type;
@@ -115,9 +107,17 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 	}
 
 	@Override
+	public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+		// JEI's vanilla plugin isn't called here, but its decorator is what draws the counts of items
+		IIngredientRenderer<ItemStack> renderer = registration.getJeiHelpers().getIngredientManager().getIngredientRenderer(VanillaTypes.ITEM_STACK);
+		registration.addIngredientDecorator(VanillaTypes.ITEM_STACK, new ItemStackDecorator(renderer));
+	}
+
+	@Override
 	public void registerRuntime(IRuntimeRegistration registration) {
 		registration.setIngredientListOverlay(new JemiIngredientListOverlay());
 		registration.setBookmarkOverlay(new JemiBookmarkOverlay());
+		registration.setBookmarkManager(new JemiBookmarkManager());
 		registration.setRecipesGui(new JemiRecipesGui());
 		registration.setIngredientFilter(new JemiIngredientFilter());
 	}
@@ -188,7 +188,7 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 			try {
 				Optional<ITypedIngredient<?>> opt = JemiUtil.getTyped(s);
 				if (opt.isPresent()) {
-					return !runtime.getIngredientVisibility().isIngredientVisible(opt.get());
+					return !runtime.getJeiHelpers().getIngredientVisibility().isIngredientVisible(opt.get());
 				}
 			} catch (Throwable t) {
 			}
@@ -215,6 +215,7 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 		
 		CATEGORY_MAP.clear();
 		EmiRecipeFiller.extraHandlers = JemiPlugin::getRecipeHandler;
+		EmiRecipeFiller.fillObserver = JemiPlugin::beginFill;
 
 		List<IRecipeCategory<?>> categories = runtime.getRecipeManager().createRecipeCategoryLookup().includeHidden().get().toList();
 		for (IRecipeCategory<?> c : categories) {
@@ -237,6 +238,10 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 					} else if (type == RecipeTypes.CRAFTING) {
 						addCraftingRecipes(registry, (IRecipeCategory<CraftingRecipe>) c);
 					}
+					continue;
+				}
+				if (id.getNamespace().equals("jei") && id.getPath().startsWith("tag_recipes/")) {
+					// EMI has its own handling of tags
 					continue;
 				}
 				if (handledNamespaces.contains(id.getNamespace())) {
@@ -376,7 +381,7 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 			for (Item item : EmiPort.getItemRegistry()) {
 				if (hasSubtype.test(VanillaTypes.ITEM_STACK, item.getDefaultStack())) {
 					registry.setDefaultComparison(item, Comparison.compareData(stack -> {
-						return subtypeManager.getSubtypeInfo(stack.getItemStack(), UidContext.Recipe);
+						return subtypeManager.getSubtypeData(stack.getItemStack(), UidContext.Recipe);
 					}));
 				}
 			}
@@ -386,7 +391,7 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 					registry.setDefaultComparison(fluid, Comparison.compareData(stack -> {
 						ITypedIngredient<?> typed = JemiUtil.getTyped(stack).orElse(null);
 						if (typed != null) {
-							return subtypeManager.getSubtypeInfo(type, typed.getIngredient(), UidContext.Recipe);
+							return subtypeManager.getSubtypeData(type, typed.getIngredient(), UidContext.Recipe);
 						}
 						return null;
 					}));
@@ -403,7 +408,7 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 							if (hasSubtype.test(iitws, o)) {
 								registry.setDefaultComparison(iitws.getBase(o), Comparison.compareData(stack -> {
 									if (stack instanceof JemiStack jemi) {
-										return subtypeManager.getSubtypeInfo(iitws, jemi.ingredient, UidContext.Recipe);
+										return subtypeManager.getSubtypeData(iitws, jemi.ingredient, UidContext.Recipe);
 									}
 									return null;
 								}));
@@ -420,9 +425,23 @@ public class JemiPlugin implements IModPlugin, EmiPlugin {
 	private static EmiRecipeHandler<?> getRecipeHandler(ScreenHandler handler, EmiRecipe recipe) {
 		IRecipeCategory<?> category = CATEGORY_MAP.getOrDefault(recipe.getCategory(), null);
 		if (category != null) {
-			return runtime.getRecipeTransferManager().getRecipeTransferHandler(handler, category).map(JemiRecipeHandler::new).orElse(null);
+			return getRecipeHandler(handler, category);
 		}
 		return null;
+	}
+
+	private static <R> EmiRecipeHandler<?> getRecipeHandler(ScreenHandler handler, IRecipeCategory<R> category) {
+		return runtime.getRecipeTransferManager().getRecipeTransferHandler(handler, category)
+			.map(h -> new JemiRecipeHandler<>(h, category.getRecipeType())).orElse(null);
+	}
+
+	private static Consumer<Boolean> beginFill(EmiRecipeHandler<?> handler, EmiRecipe recipe, EmiCraftContext<?> context) {
+		IRecipeCategory<?> category = CATEGORY_MAP.getOrDefault(recipe.getCategory(), null);
+		// JEI's handlers report their own completion
+		if (runtime == null || category == null || handler instanceof JemiRecipeHandler) {
+			return null;
+		}
+		return JemiTransfer.beginFill(category, recipe, context);
 	}
 
 	private static void safely(String name, Runnable runnable) {

@@ -3,6 +3,7 @@ package dev.emi.emi.registry;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -41,10 +42,12 @@ import net.minecraft.screen.slot.SlotActionType;
 public class EmiRecipeFiller {
 	public static Map<ScreenHandlerType<?>, List<EmiRecipeHandler<?>>> handlers = Maps.newHashMap();
 	public static BiFunction<ScreenHandler, EmiRecipe, EmiRecipeHandler<?>> extraHandlers = (h, r) -> null;
+	public static FillObserver fillObserver = (h, r, c) -> null;
 
 	public static void clear() {
 		handlers.clear();
 		extraHandlers = (h, r) -> null;
+		fillObserver = (h, r, c) -> null;
 	}
 
 	public static boolean isSupported(EmiRecipe recipe) {
@@ -121,7 +124,24 @@ public class EmiRecipeFiller {
 			EmiCraftContext<T> context = new EmiCraftContext<T>(screen, inv, type, destination, amount);
 			if (handler.canCraft(recipe, context)) {
 				EmiSidebars.craft(recipe);
+				Consumer<Boolean> observer = beginFill(handler, recipe, context);
+				Slot output = null;
+				if (observer != null && destination != EmiCraftContext.Destination.NONE && handler instanceof StandardRecipeHandler<T> standard) {
+					output = standard.getOutputSlot(screen.getScreenHandler());
+					if (output != null) {
+						// Observers can change which recipe is crafted, so the output can only be taken after they're informed
+						context = new EmiCraftContext<T>(screen, inv, type, EmiCraftContext.Destination.NONE, amount);
+					}
+				}
 				boolean crafted = handler.craft(recipe, context);
+				if (observer != null) {
+					observer.accept(crafted);
+				}
+				if (crafted && output != null) {
+					MinecraftClient client = MinecraftClient.getInstance();
+					client.interactionManager.clickSlot(screen.getScreenHandler().syncId, output.id, 0,
+						destination == EmiCraftContext.Destination.CURSOR ? SlotActionType.PICKUP : SlotActionType.QUICK_MOVE, client.player);
+				}
 				if (crafted) {
 					MinecraftClient.getInstance().setScreen(screen);
 				}
@@ -129,6 +149,15 @@ public class EmiRecipeFiller {
 			}
 		}
 		return false;
+	}
+
+	private static @Nullable Consumer<Boolean> beginFill(EmiRecipeHandler<?> handler, EmiRecipe recipe, EmiCraftContext<?> context) {
+		try {
+			return fillObserver.beginFill(handler, recipe, context);
+		} catch (Throwable t) {
+			EmiLog.error("Error informing of recipe fill", t);
+			return null;
+		}
 	}
 
 	public static <T extends ScreenHandler> @Nullable List<ItemStack> getStacks(StandardRecipeHandler<T> handler, EmiRecipe recipe, HandledScreen<T> screen, int amount) {
@@ -348,6 +377,15 @@ public class EmiRecipeFiller {
 			return true;
 		}
 		return false;
+	}
+
+	public static interface FillObserver {
+
+		/**
+		 * Called right before a handler fills a recipe.
+		 * @return A callback for whether the fill was successful, or null if the fill is not observed.
+		 */
+		@Nullable Consumer<Boolean> beginFill(EmiRecipeHandler<?> handler, EmiRecipe recipe, EmiCraftContext<?> context);
 	}
 
 	private static class DiscoveredItem {

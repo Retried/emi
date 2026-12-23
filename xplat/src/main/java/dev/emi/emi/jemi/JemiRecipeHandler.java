@@ -27,6 +27,7 @@ import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import net.minecraft.client.MinecraftClient;
@@ -37,12 +38,13 @@ import net.minecraft.recipe.RecipeManager;
 import net.minecraft.screen.ScreenHandler;
 
 public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeHandler<T> {
-	private final RecipeType<R> type;
+	private final RecipeType<R> type, categoryType;
 	//private IRecipeCategory<R> category;
 	public IRecipeTransferHandler<T, R> handler;
 
-	public JemiRecipeHandler(IRecipeTransferHandler<T, R> handler) {
+	public JemiRecipeHandler(IRecipeTransferHandler<T, R> handler, RecipeType<R> categoryType) {
 		this.handler = handler;
+		this.categoryType = categoryType;
 		type = handler.getRecipeType();
 		/*
 		if (type != null) {
@@ -65,7 +67,7 @@ public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeH
 
 	@Override
 	public boolean supportsRecipe(EmiRecipe recipe) {
-		return (type == null || getRawRecipe(recipe) != null) && recipe.supportsRecipeTree();
+		return (type == null || getRawRecipe(recipe, type) != null) && recipe.supportsRecipeTree();
 	}
 
 	@Override
@@ -86,8 +88,8 @@ public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeH
 	@Override
 	public void render(EmiRecipe recipe, EmiCraftContext<T> context, List<Widget> widgets, MatrixStack raw) {
 		EmiDrawContext draw = EmiDrawContext.wrap(raw);
-		R rawRecipe = getRawRecipe(recipe);
-		JemiRecipeSlotsView view = createSlotsView(recipe, rawRecipe, widgets);
+		R rawRecipe = getRawRecipe(recipe, type);
+		JemiRecipeSlotsView view = createSlotsView(recipe, rawRecipe, type, widgets);
 		IRecipeTransferError err = jeiCraft(recipe, context, false, view);
 		if (err != null) {
 			if (err.getType() == IRecipeTransferError.Type.COSMETIC) {
@@ -121,25 +123,28 @@ public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeH
 	@SuppressWarnings("unchecked")
 	private IRecipeTransferError jeiCraft(EmiRecipe recipe, EmiCraftContext<T> context, boolean craft, JemiRecipeSlotsView view) {
 		try {
-			MinecraftClient client = MinecraftClient.getInstance();
-			R rawRecipe = getRawRecipe(recipe);
+			R rawRecipe = getRawRecipe(recipe, type);
 			
 			if (view == null) {
-				view = createSlotsView(recipe, rawRecipe, List.of());
+				view = createSlotsView(recipe, rawRecipe, type, List.of());
 			}
 
 			if (view == null) {
 				return () -> IRecipeTransferError.Type.INTERNAL;
 			}
 			
-			return handler.transferRecipe(context.getScreenHandler(), rawRecipe != null ? rawRecipe : (R) recipe, view, client.player, context.getAmount() > 1, craft);
+			IRecipeTransferContext<R, T> transfer = JemiTransfer.createContext(categoryType, rawRecipe != null ? rawRecipe : (R) recipe, view, context);
+			if (craft) {
+				JemiTransfer.beforeTransfer(transfer);
+			}
+			return handler.transferRecipe(transfer, craft);
 		} catch (Exception e) {
 			EmiLog.error("Error executing JEI craft", e);
 		}
 		return () -> IRecipeTransferError.Type.INTERNAL;
 	}
 
-	private JemiRecipeSlotsView createSlotsView(EmiRecipe recipe, R rawRecipe, List<Widget> widgets) {
+	public static <R> JemiRecipeSlotsView createSlotsView(EmiRecipe recipe, R rawRecipe, RecipeType<R> type, List<Widget> widgets) {
 		JemiRecipeLayoutBuilder builder = null;
 		if (rawRecipe != null) {
 			/*
@@ -203,7 +208,7 @@ public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeH
 	}
 
 	@SuppressWarnings("unchecked")
-	private R getRawRecipe(EmiRecipe recipe) {
+	public static <R> R getRawRecipe(EmiRecipe recipe, RecipeType<R> type) {
 		try {
 			if (type != null && type.getRecipeClass() != null) {
 				if (recipe instanceof JemiRecipe jr && jr.recipe != null) {
@@ -223,14 +228,14 @@ public class JemiRecipeHandler<T extends ScreenHandler, R> implements EmiRecipeH
 		return null;
 	}
 
-	private void addBlankIngredients(JemiRecipeLayoutBuilder builder, List<SlotWidget> widgets, int amount, RecipeIngredientRole role) {
+	private static void addBlankIngredients(JemiRecipeLayoutBuilder builder, List<SlotWidget> widgets, int amount, RecipeIngredientRole role) {
 		for (int i = 0; i < amount; i++) {
 			addIngredients(builder, widgets, List.of(EmiStack.EMPTY), RecipeIngredientRole.INPUT);
 		}
 	}
 
 	@SuppressWarnings({"rawtypes", "unchecked"})
-	private void addIngredients(JemiRecipeLayoutBuilder builder, List<SlotWidget> widgets, List<? extends EmiIngredient> stacks, RecipeIngredientRole role) {
+	private static void addIngredients(JemiRecipeLayoutBuilder builder, List<SlotWidget> widgets, List<? extends EmiIngredient> stacks, RecipeIngredientRole role) {
 		for (EmiIngredient ing : stacks) {
 			int x = 0, y = 0;
 			for (SlotWidget w : widgets) {
