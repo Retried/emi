@@ -21,6 +21,7 @@
     "GlobalMixin",
     "HandledScreenMixin",
     "HoeItemMixin",
+    "InputUtilKeyMixin",
     "ItemStackMixin",
     "KeyboardMixin",
     "MinecraftClientMixin",
