@@ -1,5 +1,5 @@
 name: Release
-# Every push to the release branch publishes a GitHub release, unless the current version already has one.
+# Every push to the release branch publishes a GitHub release for Forge, unless the current version already has one.
 # To release, bump mod_version in gradle.properties and update CHANGELOG.md.
 on:
   push:
@@ -58,10 +58,6 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle
 
-      - name: Build Fabric
-        if: steps.version.outputs.release == 'true'
-        run: ./gradlew :fabric:build
-
       - name: Build Forge
         if: steps.version.outputs.release == 'true'
         run: ./gradlew :forge:build
@@ -72,7 +68,7 @@ jobs:
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: ./gradlew publish modrinth curseforge -PmavenUrl="${{ secrets.MAVEN_URL }}" -PmavenUsername="${{ secrets.MAVEN_USERNAME }}" -PmavenPassword="${{ secrets.MAVEN_PASSWORD }}"
+        run: ./gradlew publish :forge:modrinth :forge:curseforge -x :fabric:publish -PmavenUrl="${{ secrets.MAVEN_URL }}" -PmavenUsername="${{ secrets.MAVEN_USERNAME }}" -PmavenPassword="${{ secrets.MAVEN_PASSWORD }}"
 
       - name: Create Release
         if: steps.version.outputs.release == 'true'
@@ -81,7 +77,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh release create "$VERSION" \
-            "fabric/build/libs/emi-$VERSION+fabric.jar" \
             "forge/build/libs/emi-$VERSION+forge.jar" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
