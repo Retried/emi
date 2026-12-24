@@ -68,14 +68,18 @@ public class EmiSearch {
 				if (name != null) {
 					names.add(searchStack, name.getString().toLowerCase());
 				}
-				List<Text> tooltip = stack.getTooltipText();
-				if (tooltip != null) {
-					for (int i = 1; i < tooltip.size(); i++) {
-						Text text = tooltip.get(i);
-						if (text != null) {
-							tooltips.add(searchStack, text.getString().toLowerCase());
+				try {
+					List<Text> tooltip = stack.getTooltipText();
+					if (tooltip != null) {
+						for (int i = 1; i < tooltip.size(); i++) {
+							Text text = tooltip.get(i);
+							if (text != null) {
+								tooltips.add(searchStack, text.getString().toLowerCase());
+							}
 						}
 					}
+				} catch (Exception e) {
+					EmiLog.error("EMI caught an exception while baking tooltip search for " + stack, e);
 				}
 				Identifier id = stack.getId();
 				if (id != null) {

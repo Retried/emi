@@ -136,6 +136,7 @@ import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.FireworkRocketRecipe;
 import net.minecraft.recipe.FireworkStarFadeRecipe;
 import net.minecraft.recipe.FireworkStarRecipe;
+import net.minecraft.recipe.Ingredient;
 import net.minecraft.recipe.MapCloningRecipe;
 import net.minecraft.recipe.MapExtendingRecipe;
 import net.minecraft.recipe.Recipe;
@@ -484,14 +485,17 @@ public class VanillaPlugin implements EmiPlugin {
 			}
 			try {
 				if (i.getMaxDamage() > 0) {
-					if (i instanceof ArmorItem ai && ai.getMaterial() != null && ai.getMaterial().getRepairIngredient() != null
-							&& !ai.getMaterial().getRepairIngredient().isEmpty()) {
-						Identifier id = synthetic("anvil/repairing/material", EmiUtil.subId(i) + "/" + EmiUtil.subId(ai.getMaterial().getRepairIngredient().getMatchingStacks()[0].getItem()));
-						addRecipeSafe(registry, () -> new EmiAnvilRecipe(EmiStack.of(i), EmiIngredient.of(ai.getMaterial().getRepairIngredient()), id));
-					} else if (i instanceof ToolItem ti && ti.getMaterial().getRepairIngredient() != null
-							&& !ti.getMaterial().getRepairIngredient().isEmpty()) {
-						Identifier id = synthetic("anvil/repairing/material", EmiUtil.subId(i) + "/" + EmiUtil.subId(ti.getMaterial().getRepairIngredient().getMatchingStacks()[0].getItem()));
-						addRecipeSafe(registry, () -> new EmiAnvilRecipe(EmiStack.of(i), EmiIngredient.of(ti.getMaterial().getRepairIngredient()), id));
+					Ingredient material = null;
+					if (i instanceof ArmorItem ai && ai.getMaterial() != null) {
+						material = ai.getMaterial().getRepairIngredient();
+					} else if (i instanceof ToolItem ti && ti.getMaterial() != null) {
+						material = ti.getMaterial().getRepairIngredient();
+					}
+					// Custom ingredients can claim to not be empty while matching nothing
+					if (material != null && !material.isEmpty() && material.getMatchingStacks().length > 0) {
+						EmiIngredient repair = EmiIngredient.of(material);
+						Identifier id = synthetic("anvil/repairing/material", EmiUtil.subId(i) + "/" + EmiUtil.subId(material.getMatchingStacks()[0].getItem()));
+						addRecipeSafe(registry, () -> new EmiAnvilRecipe(EmiStack.of(i), repair, id));
 					}
 				}
 				if (i.isDamageable()) {
@@ -499,7 +503,7 @@ public class VanillaPlugin implements EmiPlugin {
 					addRecipeSafe(registry, () -> new EmiGrindstoneRecipe(i, synthetic("grindstone/repairing", EmiUtil.subId(i))));
 				}
 			} catch (Throwable t) {
-				EmiLog.error("Exception thrown registering repair recipes", t);
+				EmiLog.error("Exception thrown registering repair recipes for " + EmiPort.getItemRegistry().getId(i), t);
 			}
 			try {
 				ItemStack defaultStack = i.getDefaultStack();
