@@ -48,9 +48,10 @@ public class EmiSearch {
 	public static volatile Thread searchThread = null;
 	public static volatile List<? extends EmiIngredient> stacks = EmiStackList.stacks;
 	public static volatile CompiledQuery compiledQuery;
-	public static Set<EmiStack> bakedStacks;
-	public static SuffixArray<SearchStack> names, tooltips, mods;
-	public static SuffixArray<EmiStack> aliases;
+	// Empty until the first bake, a search can start before it
+	public static Set<EmiStack> bakedStacks = Set.of();
+	public static SuffixArray<SearchStack> names = new SuffixArray<>(), tooltips = new SuffixArray<>(), mods = new SuffixArray<>();
+	public static SuffixArray<EmiStack> aliases = new SuffixArray<>();
 
 	public static void bake() {
 		SuffixArray<SearchStack> names = new SuffixArray<>();

@@ -38,12 +38,13 @@ public class EmiPacketHandler {
 			clientHandler(EmiChessPacket.S2C::apply), Optional.of(NetworkDirection.PLAY_TO_CLIENT));
 	}
 
+	// Forge checks if the packet was handled as soon as the handler returns, so it can't be marked in the enqueued work
 	private static <T> BiConsumer<T, Supplier<NetworkEvent.Context>> serverHandler(BiConsumer<T, PlayerEntity> handler) {
 		return (t, context) -> {
 			context.get().enqueueWork(() -> {
 				handler.accept(t, context.get().getSender());
-				context.get().setPacketHandled(true);
 			});
+			context.get().setPacketHandled(true);
 		};
 	}
 
@@ -52,8 +53,8 @@ public class EmiPacketHandler {
 			context.get().enqueueWork(() -> {
 				MinecraftClient client = MinecraftClient.getInstance();
 				handler.accept(t, client.player);
-				context.get().setPacketHandled(true);
 			});
+			context.get().setPacketHandled(true);
 		};
 	}
 }
