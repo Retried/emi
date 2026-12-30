@@ -1,6 +1,7 @@
 package dev.emi.emi.search;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import com.google.common.collect.Sets;
@@ -32,12 +33,19 @@ public class TooltipQuery extends Query {
 		return false;
 	}
 
+	/**
+	 * Tooltips come from other mods and can throw, especially before everything has loaded.
+	 * One broken tooltip should not stop the whole search, {@link EmiSearch#bake()} reports the ones that stay broken.
+	 */
 	public static List<Text> getText(EmiStack stack) {
-		List<Text> lines = stack.getTooltipText();
-		if (lines.isEmpty()) {
-			return lines;
-		} else {
-			return lines.subList(1, lines.size());
+		try {
+			List<Text> lines = stack.getTooltipText();
+			if (lines == null) {
+				return List.of();
+			}
+			return lines.stream().skip(1).filter(Objects::nonNull).toList();
+		} catch (Exception e) {
+			return List.of();
 		}
 	}
 }
